@@ -18,8 +18,8 @@ The required and optional entries in the dictionary are given below.
 | Entry      | Type      | Meaning                                            |
 |:----------:|:---------:|:---------------------------------------------------|
 |`SERVER`    | IP or URL | SsLH Server IP or URL                              |
-|`SSH_KEY'   | string    | Name of SSH key used for SSHFS mounting            |
-|`NAS'       | string    | local path on which NAS should be mounted          |
+|`SSH_KEY`   | string    | Name of SSH key used for SSHFS mounting            |
+|`NAS`       | string    | local path on which NAS should be mounted          |
 |`LOCAL`     | string    | path for local storage used for spike sorting. If empty, the current directory is used.|
 |`TIMEOUT`   | int       | time in seconds between job requests               |
 
