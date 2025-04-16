@@ -11,7 +11,7 @@ The worker fetches jobs and reports progress through Rest API. Therefore, the wo
 The worker should also have `WR` access to the data on the TrueNAS so it can read data for sorting jobs and upload sorting results back to the data storage.
 
 ### Worker configuration
-The worker must have the configuration file with all parameters required for worker functionality. By default, it will try to read `worker.json` in the running directory. However, the name of the configuration file can be altered by `-C` or `--configuration-file` CLI options.
+The worker must have the configuration file with all parameters required for worker functionality. By default, it will try to read `SSLH_worker.json` in the running directory. However, the name of the configuration file can be altered by `-C` or `--configuration-file` CLI options.
 The configuration file has a `JSON` format and consists of a dictionary as the root object.
 The required and optional entries in the dictionary are given below.
 
@@ -22,6 +22,9 @@ The required and optional entries in the dictionary are given below.
 |`NAS`       | string    | local path on which NAS should be mounted          |
 |`LOCAL`     | string    | path for local storage used for spike sorting. If empty, the current directory is used.|
 |`TIMEOUT`   | int       | time in seconds between job requests               |
+|`API_TOKEN` | string    | Authentication token for accessing the REST API    |
+|`VERIFY_SSL`| string    | Path to the SSL certificate or false to skip verification | 
+|`JOB_SAVE`  | bool      | Whether to save fetched job JSON locally (defaults to true) |
 
 ### Job protocol
 The worker fetches the job from the SsLH server, which is a `JSON` structure with a dictionary in the root.
@@ -77,4 +80,18 @@ Each job step is a dictionary with three required fields:
 }
 ```
 
+### Running the Worker
+Activate your Python environment and simply run:
+```
+python SSLH_worker.py
+```
+Or with a custom config file:
+```
+python SSLH_worker.py --configuration-file path/to/your_config.json
+```
+
+### Future Additions
+- Support for SSHFS mounting via SSH_KEY and NAS
+- Redirecting stdout/stderr logs to NAS paths defined in job_evn.REDIRECT
+- Step-level logging and output summaries
 

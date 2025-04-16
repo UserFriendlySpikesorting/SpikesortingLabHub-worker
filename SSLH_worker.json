@@ -1,0 +1,10 @@
+{
+    "SERVER": "https://your.server.address/api",
+    "SSH_KEY": "your_ssh_key_filename",
+    "NAS": "/mnt/your_nas_mount_path",
+    "LOCAL": "./local_workspace",
+    "TIMEOUT": 10,
+    "API_TOKEN": "your_api_token_here",
+    "VERIFY_SSL": "./path_to_cert/selfsigned.crt",
+    "JOB_SAVE": true
+}
