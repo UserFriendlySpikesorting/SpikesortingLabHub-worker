@@ -93,6 +93,8 @@ Each job step is a dictionary with three required fields:
     "500373039381" : {
     },
     "dadb9f1689be" : {
+        "source"      : "$LOCAL$/c7df2f67-b3f6-460b-b836",
+        "destination" : "$NAS$/20240321_PV_P8A_PSAM4_Thamus_rec_Thalamus//c7df2f67-b3f6-460b-b836"
     }
 }
 ```
