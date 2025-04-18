@@ -43,10 +43,10 @@ The required fields are:
 Job environment must have at least two entrances:
 | Entry          | Type      | Meaning                                            |
 |:--------------:|:---------:|:---------------------------------------------------|
-|`base directory`| string    | path for base directory.                           |
+|`base_directory`| string    | path for base directory.                           |
 |`job_kwarg`     | dict      | job parameters for SpikeInterface (see SpikeInterface documentation) |
 
-**An optional entrance `REDIRECT`** allows redirect `log`, standard output (`out`), and standard error (`err`) streams to files in the $LOCAL$ or $NAS$ directory.
+**An optional entrance `REDIRECT`** allows redirect `log`, standard output (`out`), and standard error (`err`) streams to files in the `$LOCAL$` or `$NAS$` directory.
 The `REDIRECT` value must be a dictionary in which corresponding stream name as a key and file path as a value.
 
 #### Job steps
