@@ -19,15 +19,15 @@ The required and optional entries in the dictionary are given below.
 |:----------:|:---------:|:---------------------------------------------------|
 |`SERVER`    | IP or URL | SsLH Server IP or URL                              |
 |`SSH_KEY`   | string    | Name of SSH key used for SSHFS mounting            |
-|`NAS`       | string    | local path on which NAS should be mounted          |
-|`LOCAL`     | string    | path for local storage used for spike sorting. If empty, the current directory is used.|
+|`NAS`       | string    | local path on which NAS should be mounted. Paths in job configuration can use `$NAS$` pattern which will be replaced by this entry|
+|`LOCAL`     | string    | path for local storage used for spike sorting. If empty, the current directory is used. Paths in job configuration can use `$LOCAL$` pattern which will be replaced by this entry|
 |`TIMEOUT`   | int       | time in seconds between job requests               |
 |`API_TOKEN` | string    | Authentication token for accessing the REST API    |
 |`VERIFY_SSL`| string    | Path to the SSL certificate or false to skip verification | 
 |`JOB_SAVE`  | bool      | Whether to save fetched job JSON locally (defaults to true) |
 
 ### Job protocol
-The worker fetches the job from the SsLH server, which is a `JSON` structure with a dictionary in the root.
+The worker fetches the job from the SSLH server, which is a `JSON` structure with a dictionary in the root.
 If the dictionary is empty, there are no jobs in the queue, and the worker will sleep `TIMEOUT` seconds defined in the configuration file before the next attempt to fetch a job.
 Not empty dictionary is a job task and consists of required and optional fields.
 
@@ -38,6 +38,16 @@ The required fields are:
 |`job_id`    | string    | Job ID                                             |
 |`job_evn`   | dict      | Environment for the entire job                     |
 |`job_steps` | list      | A list with all steps needed to accomplish the job |
+
+#### Job environment
+Job environment must have at least two entrances:
+| Entry          | Type      | Meaning                                            |
+|:--------------:|:---------:|:---------------------------------------------------|
+|`base directory`| string    | path for base directory.                           |
+|`job_kwarg`     | dict      | job parameters for SpikeInterface (see SpikeInterface documentation) |
+
+**An optional entrance `REDIRECT`** allows redirect `log`, standard output (`out`), and standard error (`err`) streams to files in the $LOCAL$ or $NAS$ directory.
+The `REDIRECT` value must be a dictionary in which corresponding stream name as a key and file path as a value.
 
 #### Job steps
 Each job step is a dictionary with three required fields:
@@ -53,6 +63,13 @@ Each job step is a dictionary with three required fields:
     "version" : "0.0.1",
     "job_id"  : "c7df2f67-b3f6-460b-b836",
     "job_evn" : {
+        "base directory" : "$LOCAL$/c7df2f67-b3f6-460b-b836",
+        "job_kwarg"      : {
+            "n_jobs"         :  40  ,
+            "total_memory"   : "10G",
+            "chunk_duration" : "30s",
+            "progress_bar"   : false
+        },
         "REDIRECT" : {
             "log" : "$NAS$/c7df2f67-b3f6-460b-b836/run.log",
             "out" : "$NAS$/c7df2f67-b3f6-460b-b836/run.out",
