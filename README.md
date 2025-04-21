@@ -60,7 +60,7 @@ Each job step is a dictionary with three required fields:
 #### Example
 ```json
 {
-    "version" : "0.0.1",
+    "version" : "0.4.1",
     "job_id"  : "c7df2f67-b3f6-460b-b836",
     "job_evn" : {
         "base directory" : "$LOCAL$/c7df2f67-b3f6-460b-b836",
@@ -71,17 +71,17 @@ Each job step is a dictionary with three required fields:
             "progress_bar"   : false
         },
         "REDIRECT" : {
-            "log" : "$NAS$/c7df2f67-b3f6-460b-b836/run.log",
-            "out" : "$NAS$/c7df2f67-b3f6-460b-b836/run.out",
-            "err" : "$NAS$/c7df2f67-b3f6-460b-b836/run.err"
+            "log" : "$NAS$/__RECORDING_DIRECTORY__/c7df2f67-b3f6-460b-b836/run.log",
+            "out" : "$NAS$/__RECORDING_DIRECTORY__/c7df2f67-b3f6-460b-b836/run.out",
+            "err" : "$NAS$/__RECORDING_DIRECTORY__/c7df2f67-b3f6-460b-b836/run.err"
         }
     },
     "job_steps" : [
         { "function"   : "recording"   , "identifier" : "7ea0910ccea1", "depends"    : [] },
         { "function"   : "prerocessing", "identifier" : "754fed717d11", "depends"    : ["7ea0910ccea1"] },
         { "function"   : "sorting"     , "identifier" : "876194051d93", "depends"    : ["754fed717d11"] },
-        { "function"   : "phy_export"  , "identifier" : "500373039381", "depends"    : ["876194051d93"] },
-        { "function"   : "upload"      , "identifier" : "dadb9f1689be", "depends"    : ["7ea0910ccea1""754fed717d11","500373039381","876194051d93"] },
+        { "function"   : "phy_export"  , "identifier" : "500373039381", "depends"    : ["754fed717d11", "876194051d93"] },
+        { "function"   : "upload"      , "identifier" : "dadb9f1689be", "depends"    : [] },
     ],
     "7ea0910ccea1" : {
         
@@ -94,7 +94,7 @@ Each job step is a dictionary with three required fields:
     },
     "dadb9f1689be" : {
         "source"      : "$LOCAL$/c7df2f67-b3f6-460b-b836",
-        "destination" : "$NAS$/20240321_PV_P8A_PSAM4_Thamus_rec_Thalamus//c7df2f67-b3f6-460b-b836"
+        "destination" : "$NAS$/__RECORDING_DIRECTORY__/c7df2f67-b3f6-460b-b836"
     }
 }
 ```
