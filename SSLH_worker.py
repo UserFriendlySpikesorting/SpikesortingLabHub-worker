@@ -1,14 +1,33 @@
 import json, time, os, requests, logging
 import importlib
 import urllib3
+import runthepipe
 
 # Suppress SSL warnings for self-signed certificates
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 # Load configuration from JSON file
-def load_config(path="SSLH_worker.json"):
-    with open(path) as f:
-        return json.load(f)
+def load_config(path:str="SSLH_worker.json")->(dict,str):
+    try:
+        with open(path) as f:
+            conf = json.load(f)
+    except BaseException as e:
+        return f'Cannot load configuration from the file `{path}`: {e}'
+    x = runthepipe.check_schema_an_enry(conf,{
+    "*SERVER"      : str,
+    "*SSH_KEY"     : str,
+    "*NAS"         : str,
+    "*LOCAL"       : str,
+    "*TIMEOUT"     : int,
+    "*API_TOKEN"   : str,
+    "*VERIFY_SSL"  : str,
+    "*JOB_SAVE"    : bool
+
+    })
+    if x == 0: return conf
+    return x
+        
+        
 
 # Set up logging to stdout with timestamps and log levels
 def setup_logging(log_dir):
@@ -40,22 +59,24 @@ def mark_status(api_url, headers, step_id, status, verify, timeout):
         timeout=timeout
     )
 
-# Module to import for step functions
-STEP_MODULE = "runthepipe3"
 
-# Dynamically load and execute the function for each step
-def process_step(step_name, job):
-    try:
-        module = importlib.import_module(STEP_MODULE)
-        fn = getattr(module, step_name)
-        return fn(job)
-    except ImportError:
-        raise ImportError(f"Step module `{STEP_MODULE}.py` could not be found or imported.")
+# Dynamically load and execute the function from runthepipe
+def import_a_function(name:str):
+    try:        
+        fn = getattr(runthepipe, name)
     except AttributeError:
-        raise ValueError(f"[Worker] Step `{step_name}` not found in `{STEP_MODULE}.py`")
+        raise ValueError(f"[Worker] Step `{step_name}` not found in `{STEP_MODULE}`")
+    return fn
+
+def process_step(step_name, job):
+    pass
+
+def run_the_job(job):
+    pass
 
 # Worker loop
 def main():
+    
     config = load_config()
     setup_logging(config["LOCAL"])
 
@@ -132,4 +153,5 @@ def main():
         log("[Worker] Exiting gracefully.")
 
 if __name__ == "__main__":
-    main()
+    # main()
+    print(load_config())
