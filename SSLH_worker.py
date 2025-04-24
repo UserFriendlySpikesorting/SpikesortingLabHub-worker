@@ -30,54 +30,150 @@ def load_config(path:str="SSLH_worker.json")->(dict,str):
         
 
 # Set up logging to stdout with timestamps and log levels
-def setup_logging(log_dir):
-    os.makedirs(log_dir, exist_ok=True)
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s [%(levelname)s] %(message)s",
-        handlers=[logging.StreamHandler()]
-    )
+def setup_logging(logfile:str,loglevel:str)->(int,str):
+    try:
+        os.makedirs(
+            os.path.dirname(logfile), 
+            exist_ok=True
+        )
+    except BaseException as e:
+        return f'Cannot create directory logging directory: {e}'
+    try:
+        logging.basicConfig(
+            filename = logfile
+            level    = eval(f'logging.{log_level}'),
+            format   = '%(asctime)s:%(name)-33s:%(lineno)-6d%(levelname)-8s:%(message)s',
+            handlers=[logging.StreamHandler()]
+        )
+    except BaseException as e:
+        return f'Cannot setup logging: {e}'
+    return 0
 
-# Utility to log messages
-def log(msg, level="info"):
-    getattr(logging, level)(msg)
+def setup_std(outfile,errfile)->(int,str):
+    if not outfile is None:
+        try:
+            os.makedirs(
+                os.path.dirname(outfile), 
+                exist_ok=True
+            )
+        except BaseException as e:
+            return f'Cannot create directory for stdout file: {e}'
+        sys.stdout = open(outfile,'w')
+    if not errfile is None:
+        try:
+            os.makedirs(
+                os.path.dirname(errfile), 
+                exist_ok=True
+            )
+        except BaseException as e:
+            return f'Cannot create directory for stderr file: {e}'
+        sys.stderr = open(errfile,'w')
+    return 0
 
-# Utility to write job pipeline to file (optional) if we don't want to store it locally
-def save_pipeline_json(pipeline_dir, job_id, data):
-    os.makedirs(pipeline_dir, exist_ok=True)
-    path = os.path.join(pipeline_dir, f"pipeline_{job_id}.json")
-    with open(path, "w") as f:
-        json.dump(data, f, indent=2)
+# Utility to create a working directory for a job and save configuration in it
+def create_base_directory_and_save_pipeline_json(job_config:dict)->(int,str):
+    basedir = job_config['job_evn']['base directory']
+    job_id  = job_config['job_id']
+    try:
+        os.makedirs(basedir, exist_ok=True)
+    except BaseException as e:
+        logging.error(f'Cannot create the base directory: {e}')
+        return f'Cannot create the base directory: {e}'
+    jobfilename = os.path.join(basedir, f"sslh-{job_id}.json")
+    try:
+        with open(jobfilename, "w") as fd:
+            json.dump(job_config, fd, indent=4)
+    except BaseException as e:
+        logging.error(f'Cannot save job configuration into the file `{jobfilename}`: {e}')
+        return f'Cannot save job configuration into the file `{jobfilename}`: {e}'
+    return 0
+        
 
 # REST status update call to mark job status 'completed' or 'failed'
-def mark_status(api_url, headers, step_id, status, verify, timeout):
+def mark_status(job_id:str, step_id:(str,None), status:str, api_url:str="", headers:dict={}, verify:str="", timeout:int=10):
     requests.post(
         f"{api_url}/status/",  # Endpoint from urls.py
         headers=headers,
-        json={"step_id": step_id, "status": status},
+        json={"job_id":job_id, "step_id": step_id, "status": status},
         verify=verify,
         timeout=timeout
     )
 
 
-# Dynamically load and execute the function from runthepipe
-def import_a_function(name:str):
+# Dynamically load a function from runthepipe
+def get_a_function(name:str):
     try:        
         fn = getattr(runthepipe, name)
     except AttributeError:
         raise ValueError(f"[Worker] Step `{step_name}` not found in `{STEP_MODULE}`")
     return fn
 
-def process_step(step_name, job):
-    pass
 
-def run_the_job(job):
-    pass
-
+def run_the_job(config, job_conf,api:dict):
+    x = runthepipe.base_check(job_conf)
+    if x != 0 :
+        return f'Base Configuration Checkout fails :{x}'
+    loglevel = job_conf['job_evn'].get('log_level', 'INFO')
+    logfile  = job_conf['job_evn']['REDIRECT']['log']\
+        if 'REDIRECT' in job_conf['job_evn'] and 'log' in job_conf['job_evn']['REDIRECT'] else \
+        job_conf['job_evn']['base directory']+'/'+job_conf['job_id']+'.log'
+    logfile  = logfile.replace('$LOCAL$',config["LOCAL"]).replace('$NAS$',config["NAS"])
+    x = setup_logging(logfile,loglevel)
+    if x != 0:
+        return f'Cannot set up log file: {x}'
+    outfile = job_conf['job_evn']['REDIRECT']['out'] if 'REDIRECT' in job_conf['job_evn'] and 'out' in job_conf['job_evn']['REDIRECT'] else None
+    errfile = job_conf['job_evn']['REDIRECT']['err'] if 'REDIRECT' in job_conf['job_evn'] and 'err' in job_conf['job_evn']['REDIRECT'] else None
+    x = setup_std(outfile,errfile)
+    if x != 0:
+        return f'Cannot set up stdout/stderr files: {x}'
+    x = runthepipe.job_sanity_check(job_conf)
+    if x != 0:
+        logging.error(f'Config did not pass sanity check: {x}')
+        return f'Config did not pass sanity check:\n   {x}'
+    x = create_base_directory_and_save_pipeline_json(job_conf)
+    if x != 0:
+        logging.error(f'Cannot create or save job JSON: {x}')
+        return f'Cannot create or save job JSON:\n   {x}'
+    # Main job loop
+    job_id = job_conf['job_id']
+    logging.info(f"Job {job_id} runs")
+    mark_status(job_conf['job_id'],None, "running", **api)
+    carrier = {}
+    for step in job_conf['job_step']:
+        function     = step[ 'function' ]
+        identifier   = step['identifier']
+        depends      = step[ 'depends'  ]
+        mark_status(job_id,identifier, "running", **api)
+        logging.info(f" > Step: {function}:{identifier} runs")
+        try:
+            fn = get_a_function(function)
+        except BaseException as e:
+            logging.error(f'Cannot import `{function}` from `runthepipe` module')
+            mark_status(job_id,identifier, "failed", **api)
+            return f'Cannot import `{function}` from `runthepipe` module'
+        try:
+            carrier = fn(
+                job_conf['job_step'],
+                identifier,
+                depends,
+                carrier )
+        except BaseException as e:
+            logging.error(f'Step function {function} #{identifier} returned an error: {e}')
+            mark_status(job_id,identifier, "failed", **api)
+            return f'Step function {function} #{identifier} returned an error: {e}'
+        mark_status(job_id,identifier, "completed", **api)
+        logging.info(f" > Step: {function}:{identifier} finished")
+    logging.info(f"Job {job_id} Finished")
+    mark_status(job_id,None, "completed", **api)
+    return 0
+    
 # Worker loop
 def main():
     
     config = load_config()
+    if type(config) is str:
+        sys.stderr.write("Worker Configuration is broken: {config}"
+        exit 1
     setup_logging(config["LOCAL"])
 
     api_url = config["SERVER"]
@@ -89,9 +185,9 @@ def main():
     pipeline_dir = os.path.join(config["LOCAL"], "jobs")
     log_dir = os.path.join(config["LOCAL"], "logs")
 
-    log("[Worker] Starting REST-based polling loop")
+    sys.stderr.write("[Worker] Starting REST-based polling loop")
 
-    job_id = None  # Track currently running job
+    job_config = None  # Track currently running job
 
     try:
         while True:
@@ -99,59 +195,41 @@ def main():
                 # Fetch the next job from the server
                 res = requests.get(f"{api_url}/next-job/", headers=headers, verify=VERIFY_SSL, timeout=timeout)
                 if res.status_code == 200:
-                    job = res.json()
-                    job_id = job["job_id"]
-                    job_steps = job.get("job_steps", [])
+                    default_stderr = sys.stderr
+                    default_stdout = sys.stdout
 
-                    log(f"\n[Worker] Fetched Job {job_id} from API")
-
-                    if config.get("JOB_SAVE", True):
-                        save_pipeline_json(pipeline_dir, job_id, job)
-
-                    for step in job_steps:
-                        step_name = step["function"]
-                        step_id = step["identifier"]
-                        log(f"[Worker] Running step: {step_name}")
-
-                        # Mark step as running
-                        mark_status(api_url, headers, step_id, "running", VERIFY_SSL, timeout)
-
-                        try:
-                            process_step(step_name, job)
-
-                            # Mark step as completed
-                            mark_status(api_url, headers, step_id, "completed", VERIFY_SSL, timeout)
-
-                        except KeyboardInterrupt:
-                            log(f"\n[Worker] Step `{step_name}` interrupted. Marking step as failed.")
-                            mark_status(api_url, headers, step_id, "failed", VERIFY_SSL, timeout)
-                            raise
-
-                        except Exception as step_err:
-                            log(f"[Worker] Step `{step_name}` failed: {step_err}")
-                            mark_status(api_url, headers, step_id, "failed", VERIFY_SSL, timeout)
-                            break  # stop executing further steps
-
-                    job_id = None  # Reset job ID after completion
+                    job_config = res.json()
+                    sys.stderr.write(f"\n[Worker] Fetched Job {job_config} from API\n")
+                    x = run_the_job(job_config)
+                    
+                    sys.stderr = default_stderr
+                    sys.stdout = default_stdout
+                    logging.basicConfig(
+                        level=logging.INFO',
+                        format="%(asctime)s [%(levelname)s] %(message)s",
+                        handlers=[logging.StreamHandler()]
+                    )
+                    sys.stderr.write("[Worker] Finished job...\n")
+                    job_config = None
+                    time.sleep(poll_interval)
 
                 elif res.status_code == 204:
-                    log("[Worker] No job found. Sleeping...")
+                    sys.stderr.write("[Worker] No job found. Sleeping...\n")
                     time.sleep(poll_interval)
 
                 else:
-                    log(f"[Worker] API error: {res.status_code}")
+                    sys.stderr.write(f"[Worker] API error: {res.status_code}\n")
                     time.sleep(5)
 
             except Exception as e:
-                log(f"[Worker] General error: {e}")
+                sys.stderr.write(f"[Worker] General error: {e}\n")
                 time.sleep(5)
 
     except KeyboardInterrupt:
-        log("[Worker] Worker interrupted.")
-        if job_id is not None:
-            log(f"[Worker] Current job {job_id} may be incomplete. Backend will handle recovery.")
-        log("[Worker] Exiting gracefully.")
+        sys.stderr.write("[Worker] Worker interrupted.\n")
+        if job_config is not None:
+            sys.stderr.write(f"[Worker] Current job {job_config} may be incomplete. Backend will handle recovery.\n")
+        sys.stderr.write("[Worker] Exiting gracefully.\n")
 
 if __name__ == "__main__":
-    # main()
-    print(load_config())
+    main()
