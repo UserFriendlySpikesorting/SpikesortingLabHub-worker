@@ -1,4 +1,4 @@
-import json, time, os, requests, logging
+import json, time, os, sys, requests, logging
 import importlib
 import urllib3
 import runthepipe
@@ -40,7 +40,7 @@ def setup_logging(logfile:str,loglevel:str)->(int,str):
         return f'Cannot create directory logging directory: {e}'
     try:
         logging.basicConfig(
-            filename = logfile
+            filename = logfile,
             level    = eval(f'logging.{log_level}'),
             format   = '%(asctime)s:%(name)-33s:%(lineno)-6d%(levelname)-8s:%(message)s',
             handlers=[logging.StreamHandler()]
@@ -137,7 +137,7 @@ def run_the_job(config, job_conf,api:dict):
     # Main job loop
     job_id = job_conf['job_id']
     logging.info(f"Job {job_id} runs")
-    mark_status(job_conf['job_id'],None, "running", **api)
+    mark_status(job_id, None, "running", **api)
     carrier = {}
     for step in job_conf['job_step']:
         function     = step[ 'function' ]
@@ -164,7 +164,7 @@ def run_the_job(config, job_conf,api:dict):
         mark_status(job_id,identifier, "completed", **api)
         logging.info(f" > Step: {function}:{identifier} finished")
     logging.info(f"Job {job_id} Finished")
-    mark_status(job_id,None, "completed", **api)
+    mark_status(job_id, None, "completed", **api)
     return 0
     
 # Worker loop
@@ -172,9 +172,8 @@ def main():
     
     config = load_config()
     if type(config) is str:
-        sys.stderr.write("Worker Configuration is broken: {config}"
-        exit 1
-    setup_logging(config["LOCAL"])
+        sys.stderr.write(f"Worker Configuration is broken: {config}")
+        exit( 1 )
 
     api_url = config["SERVER"]
     headers = {"Authorization": f"Token {config['API_TOKEN']}"}
@@ -182,8 +181,6 @@ def main():
     timeout = config.get("TIMEOUT", 10)
     VERIFY_SSL = config.get("VERIFY_SSL", True)
 
-    pipeline_dir = os.path.join(config["LOCAL"], "jobs")
-    log_dir = os.path.join(config["LOCAL"], "logs")
 
     sys.stderr.write("[Worker] Starting REST-based polling loop")
 
@@ -205,7 +202,7 @@ def main():
                     sys.stderr = default_stderr
                     sys.stdout = default_stdout
                     logging.basicConfig(
-                        level=logging.INFO',
+                        level=logging.INFO,
                         format="%(asctime)s [%(levelname)s] %(message)s",
                         handlers=[logging.StreamHandler()]
                     )
