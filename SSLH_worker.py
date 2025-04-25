@@ -41,9 +41,8 @@ def setup_logging(logfile:str,loglevel:str)->(int,str):
     try:
         logging.basicConfig(
             filename = logfile,
-            level    = eval(f'logging.{log_level}'),
-            format   = '%(asctime)s:%(name)-33s:%(lineno)-6d%(levelname)-8s:%(message)s',
-            handlers=[logging.StreamHandler()]
+            level    = eval(f'logging.{loglevel}'),
+            format   = '%(asctime)s:%(name)-33s:%(lineno)-6d%(levelname)-8s:%(message)s'
         )
     except BaseException as e:
         return f'Cannot setup logging: {e}'
@@ -58,7 +57,7 @@ def setup_std(outfile,errfile)->(int,str):
             )
         except BaseException as e:
             return f'Cannot create directory for stdout file: {e}'
-        sys.stdout = open(outfile,'w')
+        sys.stdout = open(outfile,'a')
     if not errfile is None:
         try:
             os.makedirs(
@@ -67,7 +66,7 @@ def setup_std(outfile,errfile)->(int,str):
             )
         except BaseException as e:
             return f'Cannot create directory for stderr file: {e}'
-        sys.stderr = open(errfile,'w')
+        sys.stderr = open(errfile,'a')
     return 0
 
 # Utility to create a working directory for a job and save configuration in it
@@ -109,7 +108,7 @@ def get_a_function(name:str):
     return fn
 
 
-def run_the_job(config, job_conf,api:dict):
+def run_the_job(config:dict, job_conf, api:(dict,None)):
     x = runthepipe.base_check(job_conf)
     if x != 0 :
         return f'Base Configuration Checkout fails :{x}'
@@ -125,8 +124,8 @@ def run_the_job(config, job_conf,api:dict):
     errfile = job_conf['job_evn']['REDIRECT']['err'] if 'REDIRECT' in job_conf['job_evn'] and 'err' in job_conf['job_evn']['REDIRECT'] else None
     
     x = setup_std(
-        outfile.replace('$LOCAL$',config["LOCAL"]).replace('$NAS$',config["NAS"]),
-        errfile.replace('$LOCAL$',config["LOCAL"]).replace('$NAS$',config["NAS"])
+        None if outfile is None else outfile.replace('$LOCAL$',config["LOCAL"]).replace('$NAS$',config["NAS"]),
+        None if errfile is None else errfile.replace('$LOCAL$',config["LOCAL"]).replace('$NAS$',config["NAS"])
     )
     if x != 0:
         return f'Cannot set up stdout/stderr files: {x}'
@@ -135,7 +134,7 @@ def run_the_job(config, job_conf,api:dict):
         logging.error(f'Config did not pass sanity check: {x}')
         return f'Config did not pass sanity check:\n   {x}'
     # Resolve $NAS$ and $LOCAL$ in base directory
-    job_config['job_evn']['base directory'] = job_config['job_evn']['base directory'].replace('$LOCAL$',config["LOCAL"]).replace('$NAS$',config["NAS"])
+    job_conf['job_evn']['base directory'] = job_conf['job_evn']['base directory'].replace('$LOCAL$',config["LOCAL"]).replace('$NAS$',config["NAS"])
     x = create_base_directory_and_save_pipeline_json(job_conf)
     if x != 0:
         logging.error(f'Cannot create or save job JSON: {x}')
@@ -143,35 +142,35 @@ def run_the_job(config, job_conf,api:dict):
     # Main job loop
     job_id = job_conf['job_id']
     logging.info(f"Job {job_id} runs")
-    mark_status(job_id, None, "running", **api)
+    if not api is None: mark_status(job_id, None, "running", **api)
     carrier = {}
-    for step in job_conf['job_step']:
+    for step in job_conf['job_steps']:
         function     = step[ 'function' ]
         identifier   = step['identifier']
         depends      = step[ 'depends'  ]
         
-        mark_status(job_id,identifier, "running", **api)
+        if not api is None: mark_status(job_id,identifier, "running", **api)
         logging.info(f" > Step: {function}:{identifier} runs")
         try:
             fn = get_a_function(function)
         except BaseException as e:
             logging.error(f'Cannot import `{function}` from `runthepipe` module')
-            mark_status(job_id,identifier, "failed", **api)
+            if not api is None: mark_status(job_id,identifier, "failed", **api)
             return f'Cannot import `{function}` from `runthepipe` module'
         try:
             carrier = fn(
-                job_conf['job_step'],
+                job_conf,
                 identifier,
                 depends,
                 carrier )
         except BaseException as e:
             logging.error(f'Step function {function} #{identifier} returned an error: {e}')
-            mark_status(job_id,identifier, "failed", **api)
+            if not api is None: mark_status(job_id,identifier, "failed", **api)
             return f'Step function {function} #{identifier} returned an error: {e}'
-        mark_status(job_id,identifier, "completed", **api)
         logging.info(f" > Step: {function}:{identifier} finished")
+        if not api is None: mark_status(job_id,identifier, "completed", **api)
     logging.info(f"Job {job_id} Finished")
-    mark_status(job_id, None, "completed", **api)
+    if not api is None: mark_status(job_id, None, "completed", **api)
     return 0
     
 # Worker loop
@@ -204,8 +203,7 @@ def main():
 
                     job_config = res.json()
                     sys.stderr.write(f"\n[Worker] Fetched Job {job_config} from API\n")
-                    x = run_the_job(config, job_config, {
-                    })
+                    x = run_the_job(config, job_config, { "api_url": api_url, "headers": headers,"verify" : VERIFY_SSL } )
                     if x != 0:
                         sys.stderr.write("[Worker] Job failed\n")
                         time.sleep(poll_interval)
@@ -241,4 +239,8 @@ def main():
         sys.stderr.write("[Worker] Exiting gracefully.\n")
 
 if __name__ == "__main__":
-    main()
+    # main()
+    config = load_config("Empty.json")
+    with open(sys.argv[1]) as fd:
+        job_conf = json.load(fd)
+    run_the_job(config,job_conf,None)
