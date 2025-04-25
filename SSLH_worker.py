@@ -72,7 +72,7 @@ def setup_std(outfile,errfile)->(int,str):
 
 # Utility to create a working directory for a job and save configuration in it
 def create_base_directory_and_save_pipeline_json(job_config:dict)->(int,str):
-    basedir = job_config['job_evn']['base directory']
+    basedir = job_config['job_evn']['base directory'].replace('$LOCAL$',config["LOCAL"]).replace('$NAS$',config["NAS"])
     job_id  = job_config['job_id']
     try:
         os.makedirs(basedir, exist_ok=True)
@@ -123,13 +123,19 @@ def run_the_job(config, job_conf,api:dict):
         return f'Cannot set up log file: {x}'
     outfile = job_conf['job_evn']['REDIRECT']['out'] if 'REDIRECT' in job_conf['job_evn'] and 'out' in job_conf['job_evn']['REDIRECT'] else None
     errfile = job_conf['job_evn']['REDIRECT']['err'] if 'REDIRECT' in job_conf['job_evn'] and 'err' in job_conf['job_evn']['REDIRECT'] else None
-    x = setup_std(outfile,errfile)
+    
+    x = setup_std(
+        outfile.replace('$LOCAL$',config["LOCAL"]).replace('$NAS$',config["NAS"]),
+        errfile.replace('$LOCAL$',config["LOCAL"]).replace('$NAS$',config["NAS"])
+    )
     if x != 0:
         return f'Cannot set up stdout/stderr files: {x}'
     x = runthepipe.job_sanity_check(job_conf)
     if x != 0:
         logging.error(f'Config did not pass sanity check: {x}')
         return f'Config did not pass sanity check:\n   {x}'
+    # Resolve $NAS$ and $LOCAL$ in base directory
+    job_config['job_evn']['base directory'] = job_config['job_evn']['base directory'].replace('$LOCAL$',config["LOCAL"]).replace('$NAS$',config["NAS"])
     x = create_base_directory_and_save_pipeline_json(job_conf)
     if x != 0:
         logging.error(f'Cannot create or save job JSON: {x}')
@@ -143,6 +149,7 @@ def run_the_job(config, job_conf,api:dict):
         function     = step[ 'function' ]
         identifier   = step['identifier']
         depends      = step[ 'depends'  ]
+        
         mark_status(job_id,identifier, "running", **api)
         logging.info(f" > Step: {function}:{identifier} runs")
         try:
@@ -197,8 +204,13 @@ def main():
 
                     job_config = res.json()
                     sys.stderr.write(f"\n[Worker] Fetched Job {job_config} from API\n")
-                    x = run_the_job(job_config)
-                    
+                    x = run_the_job(config, job_config, {
+                    })
+                    if x != 0:
+                        sys.stderr.write("[Worker] Job failed\n")
+                        time.sleep(poll_interval)
+                        
+                        
                     sys.stderr = default_stderr
                     sys.stdout = default_stdout
                     logging.basicConfig(
