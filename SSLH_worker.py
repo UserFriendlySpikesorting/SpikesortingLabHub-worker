@@ -130,6 +130,8 @@ def run_the_job(config:dict, job_conf, api:(dict,None)):
     if x != 0:
         return f'Cannot set up stdout/stderr files: {x}'
     x = runthepipe.job_sanity_check(job_conf)
+    logging.debug(f"--->JOB Sanity: {x}")
+    
     if x != 0:
         logging.error(f'Config did not pass sanity check: {x}')
         return f'Config did not pass sanity check:\n   {x}'
@@ -148,6 +150,17 @@ def run_the_job(config:dict, job_conf, api:(dict,None)):
         function     = step[ 'function' ]
         identifier   = step['identifier']
         depends      = step[ 'depends'  ]
+        #replace in the configuration
+        for n in 'input files,combined file,binfile,folder,probe,image,phy_folder,filename,destination'.split(','):
+            if not n in job_conf[identifier]:
+                continue
+            if type(job_conf[identifier][n]) is str:
+                job_conf[identifier][n] = job_conf[identifier][n].replace('$LOCAL$',config["LOCAL"]).replace('$NAS$',config["NAS"])
+            if type(job_conf[identifier][n]) is list and all([ type(up_path) is str for up_path in job_conf[identifier][n] ]) :
+                job_conf[identifier][n] = [
+                    up_path.replace('$LOCAL$',config["LOCAL"]).replace('$NAS$',config["NAS"])
+                    for up_path in job_conf[identifier][n]
+                ]
         
         if not api is None: mark_status(job_id,identifier, "running", **api)
         logging.info(f" > Step: {function}:{identifier} runs")
