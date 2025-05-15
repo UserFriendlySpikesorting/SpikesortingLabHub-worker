@@ -6,6 +6,28 @@ import runthepipe
 # Suppress SSL warnings for self-signed certificates
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
+# Changing schema for a worker
+# 1. it mast have job_id
+if '>job_id' in runthepipe.JOB_CONFIG:
+    del runthepipe.JOB_CONFIG['>job_id']
+runthepipe.JOB_CONFIG['*job_id'] = str
+# 2. it mast have SI version to ensure server and worker have the same version of SI
+if '>si' in runthepipe.JOB_CONFIG:
+    del runthepipe.JOB_CONFIG['>si']
+runthepipe.JOB_CONFIG['*si'] = str
+# 3. it mast set log level
+if '>log_level' in runthepipe.JOB_CONFIG["*job_evn"]:
+    del runthepipe.JOB_CONFIG["*job_evn"]['>log_level']
+runthepipe.JOB_CONFIG["*job_evn"]['*log_level'] = str
+# 4. it mast redirect logs to the NAS
+if ">REDIRECT" in runthepipe.JOB_CONFIG["*job_evn"]:
+    del runthepipe.JOB_CONFIG["*job_evn"][">REDIRECT"]
+runthepipe.JOB_CONFIG["*job_evn"]["*REDIRECT"] = {
+    '*log' : str,
+    '*out' : str,
+    '*err' : str
+}
+
 # Load configuration from JSON file
 def load_config(path:str="SSLH_worker.json")->(dict,str):
     try:
@@ -256,4 +278,7 @@ if __name__ == "__main__":
     config = load_config("Empty.json")
     with open(sys.argv[1]) as fd:
         job_conf = json.load(fd)
-    run_the_job(config,job_conf,None)
+    print(
+        run_the_job(config,job_conf,None)
+    )
+
