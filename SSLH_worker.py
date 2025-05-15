@@ -120,7 +120,26 @@ def mark_status(job_id:str, step_id:(str,None), status:str, api_url:str="", head
         timeout=timeout
     )
 
-
+# Replace $LOCAL$ and $NAS$ in the entire job configuration
+def resolve_paths(config:(dict,list,tuple), local:str, nas:str)->(dict,list,tuple):
+    if type(config) is dict:
+        for n in config:
+            if type(config[n]) in (dict,list,tuple):
+                config[n] = resolve_paths(config[n],local,nas)
+            elif type(config[n]) is str:
+                config[n] = config[n].replace('$LOCAL$',local).replace('$NAS$',nas)
+        return config
+    else:
+        return [
+            resolve_paths(x,local,nas) if type(x) in (dict,list,tuple) else \
+            (
+                x.replace('$LOCAL$',local).replace('$NAS$',nas) \
+                if type(x) is str else \
+                x
+            )
+            for x in config
+        ]
+                
 # Dynamically load a function from runthepipe
 def get_a_function(name:str):
     try:        
@@ -134,35 +153,36 @@ def run_the_job(config:dict, job_conf, api:(dict,None)):
     x = runthepipe.base_check(job_conf)
     if x != 0 :
         return f'Base Configuration Checkout fails :{x}'
+    # Resolve all paths at ones
+    job_conf = resolve_paths(job_conf, config["LOCAL"], config["NAS"])
+    
+    # setting log
     loglevel = job_conf['job_evn'].get('log_level', 'INFO')
     logfile  = job_conf['job_evn']['REDIRECT']['log']\
         if 'REDIRECT' in job_conf['job_evn'] and 'log' in job_conf['job_evn']['REDIRECT'] else \
         job_conf['job_evn']['base directory']+'/'+job_conf['job_id']+'.log'
-    logfile  = logfile.replace('$LOCAL$',config["LOCAL"]).replace('$NAS$',config["NAS"])
     x = setup_logging(logfile,loglevel)
     if x != 0:
         return f'Cannot set up log file: {x}'
-    outfile = job_conf['job_evn']['REDIRECT']['out'] if 'REDIRECT' in job_conf['job_evn'] and 'out' in job_conf['job_evn']['REDIRECT'] else None
-    errfile = job_conf['job_evn']['REDIRECT']['err'] if 'REDIRECT' in job_conf['job_evn'] and 'err' in job_conf['job_evn']['REDIRECT'] else None
-    
+    # setting stdout and stderr
     x = setup_std(
-        None if outfile is None else outfile.replace('$LOCAL$',config["LOCAL"]).replace('$NAS$',config["NAS"]),
-        None if errfile is None else errfile.replace('$LOCAL$',config["LOCAL"]).replace('$NAS$',config["NAS"])
-    )
+        job_conf['job_evn']['REDIRECT']['out'] if 'REDIRECT' in job_conf['job_evn'] and 'out' in job_conf['job_evn']['REDIRECT'] else None, 
+        job_conf['job_evn']['REDIRECT']['err'] if 'REDIRECT' in job_conf['job_evn'] and 'err' in job_conf['job_evn']['REDIRECT'] else None
+        )
     if x != 0:
         return f'Cannot set up stdout/stderr files: {x}'
+    
     x = runthepipe.job_sanity_check(job_conf)
     logging.debug(f"--->JOB Sanity: {x}")
-    
     if x != 0:
         logging.error(f'Config did not pass sanity check: {x}')
         return f'Config did not pass sanity check:\n   {x}'
-    # Resolve $NAS$ and $LOCAL$ in base directory
-    job_conf['job_evn']['base directory'] = job_conf['job_evn']['base directory'].replace('$LOCAL$',config["LOCAL"]).replace('$NAS$',config["NAS"])
+    # creating the base directory
     x = create_base_directory_and_save_pipeline_json(job_conf)
     if x != 0:
         logging.error(f'Cannot create or save job JSON: {x}')
         return f'Cannot create or save job JSON:\n   {x}'
+
     # Main job loop
     job_id = job_conf['job_id']
     logging.info(f"Job {job_id} runs")
@@ -172,17 +192,20 @@ def run_the_job(config:dict, job_conf, api:(dict,None)):
         function     = step[ 'function' ]
         identifier   = step['identifier']
         depends      = step[ 'depends'  ]
-        #replace in the configuration
-        for n in 'input files,combined file,binfile,folder,probe,image,phy_folder,filename,destination'.split(','):
-            if not n in job_conf[identifier]:
-                continue
-            if type(job_conf[identifier][n]) is str:
-                job_conf[identifier][n] = job_conf[identifier][n].replace('$LOCAL$',config["LOCAL"]).replace('$NAS$',config["NAS"])
-            if type(job_conf[identifier][n]) is list and all([ type(up_path) is str for up_path in job_conf[identifier][n] ]) :
-                job_conf[identifier][n] = [
-                    up_path.replace('$LOCAL$',config["LOCAL"]).replace('$NAS$',config["NAS"])
-                    for up_path in job_conf[identifier][n]
-                ]
+
+        #>> This part not needed any more because we resolved all string before.
+        #   however, let's keep it here, just in case ;)
+        # for n in 'input files,combined file,binfile,folder,probe,image,phy_folder,filename,destination'.split(','):
+            # if not n in job_conf[identifier]:
+                # continue
+            # if type(job_conf[identifier][n]) is str:
+                # job_conf[identifier][n] = job_conf[identifier][n].replace('$LOCAL$',config["LOCAL"]).replace('$NAS$',config["NAS"])
+            # if type(job_conf[identifier][n]) is list and all([ type(up_path) is str for up_path in job_conf[identifier][n] ]) :
+                # job_conf[identifier][n] = [
+                    # up_path.replace('$LOCAL$',config["LOCAL"]).replace('$NAS$',config["NAS"])
+                    # for up_path in job_conf[identifier][n]
+                # ]
+        #<<
         
         if not api is None: mark_status(job_id,identifier, "running", **api)
         logging.info(f" > Step: {function}:{identifier} runs")
@@ -281,4 +304,6 @@ if __name__ == "__main__":
     print(
         run_the_job(config,job_conf,None)
     )
+    # r = resolve_paths(job_conf,config["LOCAL"], config["NAS"])
+    # print( json.dumps(r,indent=4) )
 
