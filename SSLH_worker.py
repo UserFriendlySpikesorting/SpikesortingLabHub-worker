@@ -29,7 +29,7 @@ runthepipe.JOB_CONFIG["*job_evn"]["*REDIRECT"] = {
 }
 
 # Load configuration from JSON file
-def load_config(path:str="SSLH_worker.json")->(dict,str):
+def load_config(path:str)->(dict,str):
     try:
         with open(path) as f:
             conf = json.load(f)
@@ -232,9 +232,9 @@ def run_the_job(config:dict, job_conf, api:(dict,None)):
     return 0
     
 # Worker loop
-def main():
+def main(config_path:str):
     
-    config = load_config()
+    config = load_config(config_path)
     if type(config) is str:
         sys.stderr.write(f"Worker Configuration is broken: {config}")
         exit( 1 )
@@ -262,11 +262,7 @@ def main():
                     job_config = res.json()
                     sys.stderr.write(f"\n[Worker] Fetched Job {job_config} from API\n")
                     x = run_the_job(config, job_config, { "api_url": api_url, "headers": headers,"verify" : VERIFY_SSL } )
-                    if x != 0:
-                        sys.stderr.write("[Worker] Job failed\n")
-                        time.sleep(poll_interval)
-                        
-                        
+
                     sys.stderr = default_stderr
                     sys.stdout = default_stdout
                     logging.basicConfig(
@@ -274,9 +270,13 @@ def main():
                         format="%(asctime)s [%(levelname)s] %(message)s",
                         handlers=[logging.StreamHandler()]
                     )
-                    sys.stderr.write("[Worker] Finished job...\n")
-                    job_config = None
-                    time.sleep(poll_interval)
+
+                    if x != 0:
+                        sys.stderr.write("[Worker] Job failed\n")
+                    else:
+                        sys.stderr.write("[Worker] Finished job...\n")
+                        job_config = None
+                        time.sleep(poll_interval)
 
                 elif res.status_code == 204:
                     sys.stderr.write("[Worker] No job found. Sleeping...\n")
@@ -297,13 +297,20 @@ def main():
         sys.stderr.write("[Worker] Exiting gracefully.\n")
 
 if __name__ == "__main__":
-    # main()
-    config = load_config("Empty.json")
-    with open(sys.argv[1]) as fd:
+    from optparse import OptionParser
+    oprs = OptionParser("USAGE: %prog [options] running_task.json")
+    oprs.add_option("-c", "--configuration-file",  dest="config_path", default="SSLH_worker.json", type="str",\
+            help="sets a path to the worker configuration (default 'SSLH_worker.json')")
+    opts, args = oprs.parse_args()
+
+    # main(opts.config_path)
+
+    #DB>>
+    config = load_config(opts.config_path)
+    with open(args[0]) as fd:
         job_conf = json.load(fd)
     print(
         run_the_job(config,job_conf,None)
     )
-    # r = resolve_paths(job_conf,config["LOCAL"], config["NAS"])
-    # print( json.dumps(r,indent=4) )
+    #<<DB
 
