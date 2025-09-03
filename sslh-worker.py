@@ -1,7 +1,9 @@
 import json, time, os, sys, requests, logging
 import importlib
 import urllib3
-import runthepipe
+#importing sslh-cli
+import importlib  
+sslh_cli = importlib.import_module("sslh-cli")
 
 # Suppress SSL warnings for self-signed certificates
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
