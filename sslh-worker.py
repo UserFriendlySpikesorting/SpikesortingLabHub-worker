@@ -10,41 +10,36 @@ urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 # Changing schema for a worker
 # 1. it mast have job_id
-if '>job_id' in runthepipe.JOB_CONFIG:
-    del runthepipe.JOB_CONFIG['>job_id']
-runthepipe.JOB_CONFIG['*job_id'] = str
+if '>job_id' in sslh_cli.JOB_CONFIG:
+    del sslh_cli.JOB_CONFIG['>job_id']
+sslh_cli.JOB_CONFIG['*job_id'] = str
 # 2. it mast have SI version to ensure server and worker have the same version of SI
-if '>si' in runthepipe.JOB_CONFIG:
-    del runthepipe.JOB_CONFIG['>si']
-runthepipe.JOB_CONFIG['*si'] = str
+if '>si' in sslh_cli.JOB_CONFIG:
+    del sslh_cli.JOB_CONFIG['>si']
+sslh_cli.JOB_CONFIG['*si'] = str
 # 3. it mast set log level
-if '>log_level' in runthepipe.JOB_CONFIG["*job_evn"]:
-    del runthepipe.JOB_CONFIG["*job_evn"]['>log_level']
-runthepipe.JOB_CONFIG["*job_evn"]['*log_level'] = str
+if '>log_level' in sslh_cli.JOB_CONFIG["*job_evn"]:
+    del sslh_cli.JOB_CONFIG["*job_evn"]['>log_level']
+sslh_cli.JOB_CONFIG["*job_evn"]['*log_level'] = str
 # 4. it mast redirect logs to the NAS
-if ">REDIRECT" in runthepipe.JOB_CONFIG["*job_evn"]:
-    del runthepipe.JOB_CONFIG["*job_evn"][">REDIRECT"]
-runthepipe.JOB_CONFIG["*job_evn"]["*REDIRECT"] = {
+if ">REDIRECT" in sslh_cli.JOB_CONFIG["*job_evn"]:
+    del sslh_cli.JOB_CONFIG["*job_evn"][">REDIRECT"]
+sslh_cli.JOB_CONFIG["*job_evn"]["*REDIRECT"] = {
     '*log' : str,
     '*out' : str,
     '*err' : str
 }
 
 # Load configuration from JSON file
-def load_config(path:str)->(dict,str):
-    try:
-        with open(path) as f:
-            conf = json.load(f)
-    except BaseException as e:
-        return f'Cannot load configuration from the file `{path}`: {e}'
-    x = runthepipe.check_schema_an_enry(conf,{
+def validate_config(conf:dict)->(dict,str):
+    x = sslh_cli.check_schema_an_enry(conf,{
     "*SERVER"      : str,
     "*SSH_KEY"     : str,
     "*NAS"         : str,
     "*LOCAL"       : str,
     "*TIMEOUT"     : int,
     "*API_TOKEN"   : str,
-    "*VERIFY_SSL"  : str,
+    "*VERIFY_SSL"  : (str,bool),
     "*JOB_SAVE"    : bool
 
     })
@@ -142,17 +137,17 @@ def resolve_paths(config:(dict,list,tuple), local:str, nas:str)->(dict,list,tupl
             for x in config
         ]
                 
-# Dynamically load a function from runthepipe
+# Dynamically load a function from sslh_cli
 def get_a_function(name:str):
     try:        
-        fn = getattr(runthepipe, name)
+        fn = getattr(sslh_cli, name)
     except AttributeError:
         raise ValueError(f"[Worker] Step `{step_name}` not found in `{STEP_MODULE}`")
     return fn
 
 
 def run_the_job(config:dict, job_conf, api:(dict,None)):
-    x = runthepipe.base_check(job_conf)
+    x = sslh_cli.base_check(job_conf)
     if x != 0 :
         return f'Base Configuration Checkout fails :{x}'
     # Resolve all paths at ones
@@ -174,7 +169,7 @@ def run_the_job(config:dict, job_conf, api:(dict,None)):
     if x != 0:
         return f'Cannot set up stdout/stderr files: {x}'
     
-    x = runthepipe.job_sanity_check(job_conf)
+    x = sslh_cli.job_sanity_check(job_conf)
     logging.debug(f"--->JOB Sanity: {x}")
     if x != 0:
         logging.error(f'Config did not pass sanity check: {x}')
@@ -214,9 +209,9 @@ def run_the_job(config:dict, job_conf, api:(dict,None)):
         try:
             fn = get_a_function(function)
         except BaseException as e:
-            logging.error(f'Cannot import `{function}` from `runthepipe` module')
+            logging.error(f'Cannot import `{function}` from `sslh_cli` module')
             if not api is None: mark_status(job_id,identifier, "failed", **api)
-            return f'Cannot import `{function}` from `runthepipe` module'
+            return f'Cannot import `{function}` from `sslh_cli` module'
         try:
             carrier = fn(
                 job_conf,
@@ -234,13 +229,7 @@ def run_the_job(config:dict, job_conf, api:(dict,None)):
     return 0
     
 # Worker loop
-def main(config_path:str):
-    
-    config = load_config(config_path)
-    if type(config) is str:
-        sys.stderr.write(f"Worker Configuration is broken: {config}")
-        exit( 1 )
-
+def main(config:dict):
     api_url = config["SERVER"]
     headers = {"Authorization": f"Token {config['API_TOKEN']}"}
     poll_interval = config.get("TIMEOUT", 10)
@@ -299,20 +288,69 @@ def main(config_path:str):
         sys.stderr.write("[Worker] Exiting gracefully.\n")
 
 if __name__ == "__main__":
+    default_config = {
+        "SERVER"      : "localhost:8443/job_queue",
+        "SSH_KEY"     : "",
+        "NAS"         : "/local/sslh-worker/fake-nas",
+        "LOCAL"       : "/local/sslh-worker/testworkspace",
+        "TIMEOUT"     : 10,
+        "API_TOKEN"   : "",
+        "VERIFY_SSL"  : False,
+        "JOB_SAVE"    : False
+    }
+
     from optparse import OptionParser
     oprs = OptionParser("USAGE: %prog [options] running_task.json")
-    oprs.add_option("-c", "--configuration-file",  dest="config_path", default="SSLH_worker.json", type="str",\
-            help="sets a path to the worker configuration (default 'SSLH_worker.json')")
+    oprs.add_option("-c", "--configuration-file",  dest="config_path", default=None, type="str",\
+            help="sets a path to the worker configuration (default None)")
+    oprs.add_option("-u", "--server-url"        ,  dest="SERVER"     , default=None, type="str",\
+            help="server URL (default `{}`)".format(default_config['SERVER']) )
+    oprs.add_option("--ssh-key"                 ,  dest="SSH_KEY"    , default=None, type="str",\
+            help="path to ssh key (default `{}`)".format(default_config['SSH_KEY']) )
+    oprs.add_option("--NAS"                     ,  dest="NAS"        , default=None, type="str",\
+            help="path to NAS (default `{}`)".format(default_config['NAS']) )
+    oprs.add_option("--local"                   ,  dest="LOCAL"      , default=None, type="str",\
+            help="path to local working directory (default `{}`)".format(default_config['LOCAL']) )
+    oprs.add_option("-T", "--timeout"           ,  dest="TIMEOUT"    , default=None, type="int",\
+            help="timeout between server requests (default `{}`)".format(default_config['TIMEOUT']) )
+    oprs.add_option("-A", "--API-token"         ,  dest="API_TOKEN"  , default=None, type="int",\
+            help="timeout between server requests (default `{}`)".format(default_config['API_TOKEN']) )
+    oprs.add_option("-V", "--verify-certificate",  dest="VERIFY_SSL" , default=None, type="int",\
+            help="key to verify certificate (default `{}`)".format(default_config['VERIFY_SSL']) )
+    oprs.add_option("--save-job"                ,  dest="JOB_SAVE"   , default=None, action="store_true",\
+            help="leave job on local directory (default `{}`)".format(default_config['JOB_SAVE']) )
+
     opts, args = oprs.parse_args()
+    if opts.config_path is None:
+        config = default_config
+    else:
+        try :
+            with open(opts.config_path) as fd:
+                config = json.load(fd)
+        except BaseException as e:
+            sys.stderr.write(f'[Worker] Cannot load `{opts.config_path}` : {e}\n')
+            exit(1)
+        for v in default_config:
+            if not v in config:
+                config[v] = default_config[v]
+    opts = var(opts)
+    for v in default_config:
+        if not opts[v] is None:
+            config[v] = opts[v]
 
-    # main(opts.config_path)
+    config = validate_config(config)
+    if type(config) is str:
+        sys.stderr.write(f'[Worker] configuration did not pass validation: `{config}` \n')
+        exit(1)
 
-    #DB>>
-    config = load_config(opts.config_path)
-    with open(args[0]) as fd:
-        job_conf = json.load(fd)
-    print(
-        run_the_job(config,job_conf,None)
-    )
-    #<<DB
+    main(config)
+
+    # #DB>>
+    # config = load_config(opts.config_path)
+    # with open(args[0]) as fd:
+        # job_conf = json.load(fd)
+    # print(
+        # run_the_job(config,job_conf,None)
+    # )
+    # #<<DB
 
