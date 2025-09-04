@@ -65,11 +65,12 @@ def run_the_job(config:dict, job_conf, api:(dict,None)):
     if x != 0 :
         return f'Base Configuration Checkout fails :{x}'
         
-    x = sslh_cli.job_sanity_check(job_conf)
-    logging.debug(f"--->JOB Sanity: {x}")
-    if x != 0:
-        logging.error(f'Config did not pass sanity check: {x}')
-        return f'Config did not pass sanity check:\n   {x}'
+    # x = sslh_cli.job_sanity_check(job_conf)
+    # logging.debug(f"--->JOB Sanity: {x}")
+    # if x != 0:
+        # logging.error(f'Config did not pass sanity check: {x}')
+        # return f'Config did not pass sanity check:\n   {x}'
+
     # Main job loop
     job_id = job_conf['job_id']
     logging.info(f"Job {job_id} runs")
