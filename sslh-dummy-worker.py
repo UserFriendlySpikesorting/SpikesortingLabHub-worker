@@ -146,7 +146,7 @@ if __name__ == "__main__":
     }
 
     from optparse import OptionParser
-    oprs = OptionParser("USAGE: %prog [options] running_task.json")
+    oprs = OptionParser("USAGE: %prog [options]")
     oprs.add_option("-c", "--configuration-file",  dest="config_path", default=None, type="str",\
             help="sets a path to the worker configuration (default None)")
     oprs.add_option("-u", "--server-url"        ,  dest="SERVER"     , default=None, type="str",\
