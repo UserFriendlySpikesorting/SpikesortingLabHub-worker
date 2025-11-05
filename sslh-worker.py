@@ -118,19 +118,19 @@ def mark_status(job_id:str, step_id:(str,None), status:str, api_url:str="", head
     )
 
 # Replace $LOCAL$ and $NAS$ in the entire job configuration
-def resolve_paths(config:(dict,list,tuple), local:str, nas:str)->(dict,list,tuple):
+def resolve_paths(config:(dict,list,tuple), local:str, nas:str, jobID:str)->(dict,list,tuple):
     if type(config) is dict:
         for n in config:
             if type(config[n]) in (dict,list,tuple):
                 config[n] = resolve_paths(config[n],local,nas)
             elif type(config[n]) is str:
-                config[n] = config[n].replace('$LOCAL$',local).replace('$NAS$',nas)
+                config[n] = config[n].replace('$LOCAL$',local).replace('$NAS$',nas).replace('$JOB_ID$',jobID)
         return config
     else:
         return [
             resolve_paths(x,local,nas) if type(x) in (dict,list,tuple) else \
             (
-                x.replace('$LOCAL$',local).replace('$NAS$',nas) \
+                x.replace('$LOCAL$',local).replace('$NAS$',nas).replace('$JOB_ID$',jobID) \
                 if type(x) is str else \
                 x
             )
@@ -151,7 +151,7 @@ def run_the_job(config:dict, job_conf, api:(dict,None)):
     if x != 0 :
         return f'Base Configuration Checkout fails :{x}'
     # Resolve all paths at ones
-    job_conf = resolve_paths(job_conf, config["LOCAL"], config["NAS"])
+    job_conf = resolve_paths(job_conf, config["LOCAL"], config["NAS"], job_conf["job_id"])
     
     # setting log
     loglevel = job_conf['job_evn'].get('log_level', 'INFO')
