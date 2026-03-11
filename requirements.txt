@@ -1,0 +1,2 @@
+requests
+sslh-cli @ git+https://github.com/UserFriendlySpikesorting/SpikesortingLabHub-CLI.git@main
