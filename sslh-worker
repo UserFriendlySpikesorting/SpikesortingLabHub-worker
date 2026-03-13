@@ -1,0 +1,10 @@
+#! /usr/bin/env python
+
+if __name__ == "__main__":
+    import importlib
+    import sys
+    import re
+    sslh_worker = importlib.import_module("sslh-worker")
+    laucher     = sslh_worker.laucher
+    sys.argv[0] = re.sub(r'(-script\.pyw|\.exe)?$', '', sys.argv[0])
+    sys.exit(laucher())

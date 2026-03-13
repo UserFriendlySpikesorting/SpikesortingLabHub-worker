@@ -1,0 +1,13 @@
+[Unit]
+Description=Spikesorting LabHub worker
+After=network.target
+
+[Service]
+Type=simple
+User=sslh-worker
+WorkingDirectory=/local/sslh-worker
+ExecStart=/bin/bash -c 'source /home/sslh-worker/env/bin/activate && sslh-worker -c sslh-worker.json'
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

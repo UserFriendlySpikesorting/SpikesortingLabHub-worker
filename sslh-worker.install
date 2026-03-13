@@ -1,0 +1,9 @@
+#! /bin/bash
+sudo useradd -g sslh-user -m -d /local/sslh-worker --disabled-login --shell /bin/false sslh-worker &&\
+sudo -u sslh-worker /bin/bash -c 'python3 -m venv /local/sslh-worker/env && source /local/sslh-worker/env/bin/activate && pip install git+https://github.com/UserFriendlySpikesorting/SpikesortingLabHub-worker.git@main' &&\
+sudo -u sslh-worker /bin/bash -c 'source /local/sslh-worker/env/bin/activate && sslh-worker --generate-default-config /local/sslh-worker/sslh-worker.json' &&\
+sudo cp sslh-worker.service /usr/lib/systemd/system/  &&\
+sudo systemctl enable sslh-worker.service
+
+
+# https://stackoverflow.com/questions/35448758/using-setup-py-to-install-python-project-as-a-systemd-service

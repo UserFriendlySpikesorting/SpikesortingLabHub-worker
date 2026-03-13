@@ -3,7 +3,8 @@ import json,\
        os,\
        sys,\
        logging,\
-       importlib
+       importlib,\
+       re
 import requests
 
 import urllib3
@@ -66,7 +67,7 @@ def status_updater(job_id:str, step_id:(str,None), status:str, api_url:str="", h
 
     
 # Worker loop
-def main(config:dict):
+def main(config:dict)->int:
     api_url       = config["SERVER"]
     headers       = {"Authorization": f"Token {config['API_TOKEN']}"}
     poll_interval = config.get("TIMEOUT", 10)
@@ -124,41 +125,45 @@ def main(config:dict):
         if job_config is not None:
             sys.stderr.write(f"[Worker] Current job {job_config} may be incomplete. Backend will handle recovery.\n")
         sys.stderr.write("[Worker] Exiting gracefully.\n")
+    return 0
 
-if __name__ == "__main__":
+
+def laucher()->int:
     default_config = {
-        "SERVER"      : "localhost:8443/job_queue",
-        "SSH_KEY"     : "",
-        "NAS"         : "/local/sslh-worker/fake-nas",
         "LOCAL"       : "/local/sslh-worker/testworkspace",
+        "NAS"         : "/local/sslh-worker/fake-nas",
+        "SERVER"      : "localhost:8443/job_queue",
         "TIMEOUT"     : 10,
         "API_TOKEN"   : "",
         "VERIFY_SSL"  : False,
+        "SSH_KEY"     : "",
         "JOB_SAVE"    : False
     }
 
     from optparse import OptionParser
-    oprs = OptionParser("USAGE: %prog [options] running_task.json")
-    oprs.add_option("-c", "--configuration-file",  dest="config_path", default=None, type="str",\
+    oprs = OptionParser("USAGE: %prog [options]")
+    oprs.add_option("-c", "--configuration-file",  dest="config_path", default=None,  type="str",\
             help="sets a path to the worker configuration (default None)")
-    oprs.add_option("-u", "--server-url"        ,  dest="SERVER"     , default=None, type="str",\
-            help="server URL (default `{}`)".format(default_config['SERVER']) )
-    oprs.add_option("--ssh-key"                 ,  dest="SSH_KEY"    , default=None, type="str",\
-            help="path to ssh key (default `{}`)".format(default_config['SSH_KEY']) )
-    oprs.add_option("--NAS"                     ,  dest="NAS"        , default=None, type="str",\
-            help="path to NAS (default `{}`)".format(default_config['NAS']) )
-    oprs.add_option("--local"                   ,  dest="LOCAL"      , default=None, type="str",\
+    oprs.add_option("-L", "--local"             ,  dest="LOCAL"      , default=None,  type="str",\
             help="path to local working directory (default `{}`)".format(default_config['LOCAL']) )
-    oprs.add_option("-T", "--timeout"           ,  dest="TIMEOUT"    , default=None, type="int",\
+    oprs.add_option("-N", "--NAS"               ,  dest="NAS"        , default=None,  type="str",\
+            help="path to NAS (default `{}`)".format(default_config['NAS']) )
+    oprs.add_option("-U", "--server-url"        ,  dest="SERVER"     , default=None,  type="str",\
+            help="server URL (default `{}`)".format(default_config['SERVER']) )
+    oprs.add_option("-T", "--timeout"           ,  dest="TIMEOUT"    , default=None,  type="int",\
             help="timeout between server requests (default `{}`)".format(default_config['TIMEOUT']) )
-    oprs.add_option("-A", "--API-token"         ,  dest="API_TOKEN"  , default=None, type="int",\
+    oprs.add_option("-A", "--API-token"         ,  dest="API_TOKEN"  , default=None,  type="int",\
             help="timeout between server requests (default `{}`)".format(default_config['API_TOKEN']) )
-    oprs.add_option("-V", "--verify-certificate",  dest="VERIFY_SSL" , default=None, type="int",\
+    oprs.add_option("-V", "--verify-certificate",  dest="VERIFY_SSL" , default=None,  type="int",\
             help="key to verify certificate (default `{}`)".format(default_config['VERIFY_SSL']) )
-    oprs.add_option("--save-job"                ,  dest="JOB_SAVE"   , default=None, action="store_true",\
+    oprs.add_option("--ssh-key"                 ,  dest="SSH_KEY"    , default=None,  type="str",\
+            help="path to ssh key (default `{}`)".format(default_config['SSH_KEY']) )
+    oprs.add_option("--save-job"                ,  dest="JOB_SAVE"   , default=None,  action="store_true",\
             help="leave job on local directory (default `{}`)".format(default_config['JOB_SAVE']) )
-    oprs.add_option("-X", "--dry-run"            , dest="dryrun"   , default=False,  action="store_true",\
+    oprs.add_option("-X", "--dry-run"           , dest="dryrun"      , default=False, action="store_true",\
         help="Dry run for debugging")
+    oprs.add_option("--generate-default-config" , dest="dumpconf"    , default=False, action="store_true",\
+        help="")
 
     opts, args = oprs.parse_args()
     if opts.config_path is None:
@@ -169,28 +174,39 @@ if __name__ == "__main__":
                 config = json.load(fd)
         except BaseException as e:
             sys.stderr.write(f'[Worker] Cannot load `{opts.config_path}` : {e}\n')
-            exit(1)
+            return 1
         for v in default_config:
             if not v in config:
                 config[v] = default_config[v]
     opts = vars(opts)
     for v in default_config:
-        if not opts[v] is None:
+        if  v == "dumpconf":
+            continue
+        elif not opts[v] is None:
             config[v] = opts[v]
 
     config = validate_config(config)
     if type(config) is str:
         sys.stderr.write(f'[Worker] configuration did not pass validation: `{config}` \n')
-        exit(1)
+        return 1
 
-    main(config)
+    if opts["dumpconf"]:
+        if len(args) != 1:
+            sys.stderr.write(f'[Worker] Cannot save config without path to file\n')
+            return 1
+        try:
+            with open(args[0],'w') as fd:
+                json.dump(config,fd,indent=4)
+            sys.stderr.write(f'[Worker] Saved config into file "{args[0]}"\n')
+            return 0
+        except BaseException as e:
+            sys.stderr.write(f'[Worker] Cannot save config into "{args[0]}" : {e}\n')
+            return 1
+    return main(config)
 
-    # #DB>>
-    # config = load_config(opts.config_path)
-    # with open(args[0]) as fd:
-        # job_conf = json.load(fd)
-    # print(
-        # run_the_job(config,job_conf,None)
-    # )
-    # #<<DB
+if __name__ == "__main__":
+    sys.argv[0] = re.sub(r'(-script\.pyw|\.exe)?$', '', sys.argv[0])
+    sys.exit(laucher())
+
+
 
